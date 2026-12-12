@@ -122,6 +122,25 @@ class SqliteEngineTest {
             val reloadedPage = SqliteEngine.queryTablePage(db, "catatan", false, "", null, true, 0, 20)
             val deleted = SqliteEngine.deleteRow(db, "catatan", reloadedPage.columns, reloadedPage.rows[0], reloadedPage.hasRowId)
             assertEquals(1, deleted)
+
+            // Test changing column type on sample table 'produk' (harga INTEGER -> REAL with CAST, preserving index & FK)
+            SqliteEngine.changeColumnType(
+                db = db,
+                tableName = "produk",
+                columnName = "harga",
+                newType = "REAL",
+                castExistingValues = true
+            )
+            val produkCols = SqliteEngine.getTableColumns(db, "produk")
+            val hargaCol = produkCols.first { it.name == "harga" }
+            assertEquals("REAL", hargaCol.type)
+            val produkIndexes = SqliteEngine.getTableIndexes(db, "produk")
+            assertTrue(produkIndexes.any { it.name == "idx_produk_nama" })
+            val produkFks = SqliteEngine.getTableForeignKeys(db, "produk")
+            assertEquals(1, produkFks.size)
+            val produkPage = SqliteEngine.queryTablePage(db, "produk", false, "", null, true, 0, 10)
+            val hargaIdx = produkCols.indexOfFirst { it.name == "harga" }
+            assertTrue(produkPage.rows[0].cells[hargaIdx] is CellValue.RealValue)
         } finally {
             db.close()
             storage.deleteEntry(entry)

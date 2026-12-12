@@ -664,8 +664,8 @@ private fun RowEditorSheet(
                         }
 
                         val keyboardType = when {
-                            col.type.contains("INT", true) -> KeyboardType.Number
-                            col.type.contains("REAL", true) || col.type.contains("FLOA", true) -> KeyboardType.Decimal
+                            draft.mode == CellInputMode.INTEGER || (draft.mode == CellInputMode.AUTO && col.type.contains("INT", true)) -> KeyboardType.Number
+                            draft.mode == CellInputMode.REAL || (draft.mode == CellInputMode.AUTO && (col.type.contains("REAL", true) || col.type.contains("FLOA", true))) -> KeyboardType.Decimal
                             else -> KeyboardType.Text
                         }
 
@@ -691,6 +691,38 @@ private fun RowEditorSheet(
                                 .fillMaxWidth()
                                 .testTag("row_field_${col.name}")
                         )
+
+                        if (!draft.isNull && !isBlob) {
+                            val cellModes = listOf(
+                                CellInputMode.AUTO to "AUTO",
+                                CellInputMode.TEXT to "TEXT",
+                                CellInputMode.INTEGER to "INT",
+                                CellInputMode.REAL to "REAL"
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Tipe nilai:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                cellModes.forEach { (mode, label) ->
+                                    FilterChip(
+                                        selected = draft.mode == mode,
+                                        onClick = { drafts[idx] = draft.copy(mode = mode) },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("field_mode_${col.name}_${label.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

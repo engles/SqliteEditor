@@ -130,6 +130,9 @@ fun SqliteStudioApp(
                     onAddColumn = { name, type, notNull, dflt, onSuccess ->
                         viewModel.addColumn(name, type, notNull, dflt, onSuccess)
                     },
+                    onChangeColumnType = { colName, newType, castExisting, onSuccess ->
+                        viewModel.changeColumnType(colName, newType, castExisting, onSuccess)
+                    },
                     onRenameTable = { oldName, newName, onSuccess ->
                         viewModel.renameTable(oldName, newName, onSuccess)
                     },

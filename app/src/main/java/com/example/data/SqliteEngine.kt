@@ -517,6 +517,134 @@ object SqliteEngine {
         db.execSQL(sb.toString())
     }
 
+    fun changeColumnType(
+        db: SQLiteDatabase,
+        tableName: String,
+        columnName: String,
+        newType: String,
+        castExistingValues: Boolean
+    ) {
+        val targetType = newType.trim().uppercase()
+        if (targetType.isBlank()) throw IllegalArgumentException("Tipe data baru tidak boleh kosong.")
+
+        val columns = getTableColumns(db, tableName)
+        if (columns.none { it.name == columnName }) {
+            throw IllegalArgumentException("Kolom '$columnName' tidak ditemukan di tabel '$tableName'.")
+        }
+
+        val originalCreateSql = getTableCreateSql(db, tableName)
+        val foreignKeys = getTableForeignKeys(db, tableName)
+        val indexes = getTableIndexes(db, tableName)
+
+        // Collect user-created indexes and triggers to recreate after table rebuild
+        val dependentObjectsSql = mutableListOf<String>()
+        db.rawQuery(
+            "SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = ? AND sql IS NOT NULL",
+            arrayOf(tableName)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val objSql = cursor.getString(0)
+                if (!objSql.isNullOrBlank()) {
+                    dependentObjectsSql.add(objSql)
+                }
+            }
+        }
+
+        val pkColumns = columns.filter { it.isPrimaryKey }.sortedBy { it.primaryKeyOrder }
+        val hasSinglePk = pkColumns.size == 1
+        val hadAutoIncrement = originalCreateSql.uppercase().contains("AUTOINCREMENT")
+        val hasWithoutRowId = originalCreateSql.uppercase().contains("WITHOUT ROWID")
+
+        val tempTable = "__sqlite_studio_rebuild_${System.currentTimeMillis()}"
+        val definitions = mutableListOf<String>()
+
+        for (col in columns) {
+            val colType = if (col.name == columnName) targetType else col.type.trim()
+            val parts = mutableListOf<String>()
+            parts.add(quoteIdentifier(col.name))
+            if (colType.isNotBlank()) parts.add(colType)
+
+            if (hasSinglePk && col.isPrimaryKey) {
+                parts.add("PRIMARY KEY")
+                if (hadAutoIncrement && colType.equals("INTEGER", ignoreCase = true)) {
+                    parts.add("AUTOINCREMENT")
+                }
+            } else if (col.notNull) {
+                parts.add("NOT NULL")
+            }
+
+            if (col.defaultValue != null) {
+                parts.add("DEFAULT ${col.defaultValue}")
+            }
+            definitions.add(parts.joinToString(" "))
+        }
+
+        if (pkColumns.size > 1) {
+            val pkColsSql = pkColumns.joinToString(", ") { quoteIdentifier(it.name) }
+            definitions.add("PRIMARY KEY ($pkColsSql)")
+        }
+
+        for (idx in indexes.filter { it.origin == "u" && it.columns.isNotEmpty() }) {
+            val uCols = idx.columns.joinToString(", ") { quoteIdentifier(it) }
+            definitions.add("UNIQUE ($uCols)")
+        }
+
+        val fkGroups = foreignKeys.groupBy { it.id }
+        for ((_, group) in fkGroups) {
+            val first = group.first()
+            val fromCols = group.joinToString(", ") { quoteIdentifier(it.fromColumn) }
+            val toCols = group.joinToString(", ") { quoteIdentifier(it.toColumn) }
+            val fkBuilder = StringBuilder("FOREIGN KEY ($fromCols) REFERENCES ${quoteIdentifier(first.table)} ($toCols)")
+            if (first.onUpdate.isNotBlank() && !first.onUpdate.equals("NO ACTION", ignoreCase = true)) {
+                fkBuilder.append(" ON UPDATE ${first.onUpdate}")
+            }
+            if (first.onDelete.isNotBlank() && !first.onDelete.equals("NO ACTION", ignoreCase = true)) {
+                fkBuilder.append(" ON DELETE ${first.onDelete}")
+            }
+            definitions.add(fkBuilder.toString())
+        }
+
+        val withoutRowIdSuffix = if (hasWithoutRowId) " WITHOUT ROWID" else ""
+        val createTempSql = "CREATE TABLE ${quoteIdentifier(tempTable)} (${definitions.joinToString(", ")})$withoutRowIdSuffix;"
+
+        val colNamesSql = columns.joinToString(", ") { quoteIdentifier(it.name) }
+        val selectExprSql = columns.joinToString(", ") { col ->
+            val qCol = quoteIdentifier(col.name)
+            if (col.name == columnName && castExistingValues) {
+                "CASE WHEN $qCol IS NULL THEN NULL ELSE CAST($qCol AS $targetType) END"
+            } else {
+                qCol
+            }
+        }
+
+        val fkWasEnabled = db.rawQuery("PRAGMA foreign_keys", null).use { c ->
+            c.moveToFirst() && c.getInt(0) != 0
+        }
+
+        if (fkWasEnabled) {
+            db.execSQL("PRAGMA foreign_keys = OFF")
+        }
+        try {
+            db.beginTransaction()
+            try {
+                db.execSQL(createTempSql)
+                db.execSQL("INSERT INTO ${quoteIdentifier(tempTable)} ($colNamesSql) SELECT $selectExprSql FROM ${quoteIdentifier(tableName)}")
+                db.execSQL("DROP TABLE ${quoteIdentifier(tableName)}")
+                db.execSQL("ALTER TABLE ${quoteIdentifier(tempTable)} RENAME TO ${quoteIdentifier(tableName)}")
+                for (depSql in dependentObjectsSql) {
+                    db.execSQL(depSql)
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } finally {
+            if (fkWasEnabled) {
+                db.execSQL("PRAGMA foreign_keys = ON")
+            }
+        }
+    }
+
     fun renameTable(db: SQLiteDatabase, oldName: String, newName: String) {
         if (newName.isBlank()) throw IllegalArgumentException("Nama tabel baru tidak boleh kosong.")
         db.execSQL("ALTER TABLE ${quoteIdentifier(oldName)} RENAME TO ${quoteIdentifier(newName.trim())}")

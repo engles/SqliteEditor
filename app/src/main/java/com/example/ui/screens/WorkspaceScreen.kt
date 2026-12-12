@@ -80,6 +80,7 @@ fun WorkspaceScreen(
     onUpdateRow: (RowRecord, List<CellDraftInput>, () -> Unit) -> Unit,
     onDeleteRow: (RowRecord, () -> Unit) -> Unit,
     onAddColumn: (String, String, Boolean, String, () -> Unit) -> Unit,
+    onChangeColumnType: (String, String, Boolean, () -> Unit) -> Unit,
     onRenameTable: (String, String, () -> Unit) -> Unit,
     onCreateIndex: (String, String, Boolean, () -> Unit) -> Unit,
     onDropTable: (TableSummary) -> Unit,
@@ -311,6 +312,7 @@ fun WorkspaceScreen(
                                 createSql = uiState.schemaCreateSql,
                                 onSelectTable = { table -> onSelectTable(table, null) },
                                 onAddColumn = onAddColumn,
+                                onChangeColumnType = onChangeColumnType,
                                 onRenameTable = onRenameTable,
                                 onCreateIndex = onCreateIndex,
                                 onCopySqlToConsole = { sql ->

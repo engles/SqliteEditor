@@ -575,6 +575,44 @@ class SqliteStudioViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun changeColumnType(
+        columnName: String,
+        newType: String,
+        castExistingValues: Boolean,
+        onSuccess: () -> Unit
+    ) {
+        val state = _uiState.value
+        val table = state.selectedTable ?: return
+        val entry = state.activeEntry ?: return
+        viewModelScope.launch {
+            dbMutex.withLock {
+                val db = activeDb ?: return@withLock
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        SqliteEngine.changeColumnType(
+                            db = db,
+                            tableName = table.name,
+                            columnName = columnName,
+                            newType = newType,
+                            castExistingValues = castExistingValues
+                        )
+                        storage.markModified(entry.id, hasExternalChanges = true)
+                    }
+                }.onSuccess {
+                    onSuccess()
+                    _uiState.update {
+                        it.copy(snackbarMessage = "Tipe kolom '$columnName' diubah menjadi ${newType.trim().uppercase()}")
+                    }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(errorDialogMessage = err.message ?: "Gagal mengubah tipe data kolom.")
+                    }
+                }
+            }
+            refreshWorkspaceData(preferredTableName = table.name)
+        }
+    }
+
     fun renameTable(oldName: String, newName: String, onSuccess: () -> Unit) {
         val entry = _uiState.value.activeEntry ?: return
         viewModelScope.launch {

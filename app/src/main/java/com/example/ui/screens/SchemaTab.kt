@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Speed
@@ -60,6 +61,7 @@ fun SchemaTab(
     createSql: String,
     onSelectTable: (TableSummary) -> Unit,
     onAddColumn: (String, String, Boolean, String, () -> Unit) -> Unit,
+    onChangeColumnType: (String, String, Boolean, () -> Unit) -> Unit,
     onRenameTable: (String, String, () -> Unit) -> Unit,
     onCreateIndex: (String, String, Boolean, () -> Unit) -> Unit,
     onCopySqlToConsole: (String) -> Unit
@@ -67,6 +69,7 @@ fun SchemaTab(
     var showAddColumnDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showCreateIndexDialog by remember { mutableStateOf(false) }
+    var editTypeTarget by remember { mutableStateOf<ColumnSchema?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (tables.isNotEmpty()) {
@@ -151,11 +154,21 @@ fun SchemaTab(
             }
 
             items(columns, key = { "${it.cid}_${it.name}" }) { col ->
+                val canEditType = !selectedTable.isView && !selectedTable.isSystemTable
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (canEditType) {
+                                Modifier.clickable { editTypeTarget = col }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .testTag("schema_column_card_${col.name}")
                 ) {
                     Row(
                         modifier = Modifier
@@ -214,11 +227,30 @@ fun SchemaTab(
                                 }
                             }
                         }
-                        Text(
-                            text = "#${col.cid}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "#${col.cid}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (canEditType) {
+                                androidx.compose.material3.IconButton(
+                                    onClick = { editTypeTarget = col },
+                                    modifier = Modifier.testTag("edit_column_type_${col.name}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Ubah tipe data kolom ${col.name}",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -378,7 +410,103 @@ fun SchemaTab(
                 }
             )
         }
+
+        editTypeTarget?.let { targetCol ->
+            ChangeColumnTypeDialog(
+                tableName = table.name,
+                column = targetCol,
+                onDismiss = { editTypeTarget = null },
+                onConfirm = { newType, castExisting ->
+                    onChangeColumnType(targetCol.name, newType, castExisting) {
+                        editTypeTarget = null
+                    }
+                }
+            )
+        }
     }
+}
+
+@Composable
+private fun ChangeColumnTypeDialog(
+    tableName: String,
+    column: ColumnSchema,
+    onDismiss: () -> Unit,
+    onConfirm: (String, Boolean) -> Unit
+) {
+    val presetTypes = listOf("INTEGER", "TEXT", "REAL", "BLOB", "NUMERIC")
+    var selectedType by remember(column) {
+        mutableStateOf(column.type.ifBlank { "TEXT" }.uppercase())
+    }
+    var castExisting by remember { mutableStateOf(true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ubah Tipe Data Kolom") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Tabel '$tableName' • Kolom '${column.name}' (saat ini: ${column.type.ifBlank { "ANY" }})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    presetTypes.forEach { preset ->
+                        FilterChip(
+                            selected = selectedType.equals(preset, ignoreCase = true),
+                            onClick = { selectedType = preset },
+                            label = { Text(preset.take(4), style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.testTag("column_type_chip_$preset")
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = selectedType,
+                    onValueChange = { selectedType = it.uppercase() },
+                    label = { Text("Tipe Data SQLite") },
+                    placeholder = { Text("mis. INTEGER, TEXT, VARCHAR(100)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("change_column_type_input")
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { castExisting = !castExisting }
+                ) {
+                    Checkbox(
+                        checked = castExisting,
+                        onCheckedChange = { castExisting = it },
+                        modifier = Modifier.testTag("cast_existing_values_checkbox")
+                    )
+                    Text(
+                        text = "Konversi nilai yang sudah ada (CAST)",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                Text(
+                    text = "SQLite akan membangun ulang tabel secara atomik dalam transaksi sambil mempertahankan Primary Key, Foreign Key, dan Indeks.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(selectedType, castExisting) },
+                enabled = selectedType.isNotBlank(),
+                modifier = Modifier.testTag("confirm_change_column_type_button")
+            ) {
+                Text("Simpan Tipe")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
 }
 
 @Composable
