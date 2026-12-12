@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">SQLite Studio</string>
+    <string name="cd_hero_banner">Ilustrasi skema dan tabel SQLite Studio</string>
+    <string name="cd_close_database">Tutup database</string>
+    <string name="cd_back">Kembali</string>
+    <string name="cd_more_options">Opsi lainnya</string>
+    <string name="cd_delete_database">Hapus database</string>
+    <string name="cd_export_database">Ekspor database</string>
+    <string name="cd_save_external">Simpan perubahan ke file asli</string>
+    <string name="cd_add_table">Buat tabel baru</string>
+    <string name="cd_add_row">Tambah baris baru</string>
+    <string name="cd_clear_search">Hapus pencarian</string>
+    <string name="cd_run_sql">Jalankan kueri SQL</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "SQLite Studio",
+  "description": "Editor database SQLite untuk Android: buka atau buat file .db, edit data baris, rancang skema tabel, ekspor CSV, dan jalankan kueri di konsol SQL.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
