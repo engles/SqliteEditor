@@ -79,8 +79,8 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "${{ runner.temp }}/my-upload-key.jks"
           export KEYSTORE_PATH="${{ runner.temp }}/my-upload-key.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_PATH"
           ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
 
       - name: Upload Release APK & AAB
@@ -91,4 +91,4 @@ jobs:
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
-          if-no-files-found: warn
+          if-no-files-found: error
