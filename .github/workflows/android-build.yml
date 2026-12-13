@@ -41,7 +41,7 @@ jobs:
       - name: Prepare debug keystore
         run: |
           if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
           elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
@@ -78,22 +78,38 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Build signed Release APK & AAB (from GitHub Secrets)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+      - name: Determine release signing mode
+        id: release_cfg
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          export KEYSTORE_PATH="${{ runner.temp }}/my-upload-key.jks"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "mode=secrets" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.use_ephemeral_release_keystore }}" = "true" ]; then
+            echo "mode=ephemeral" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build signed Release APK & AAB (from GitHub Secrets)
+        if: steps.release_cfg.outputs.mode == 'secrets'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PATH: ${{ runner.temp }}/my-upload-key.jks
+        run: |
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_PATH"
           keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias upload >/dev/null
           ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
 
       - name: Build test-signed Release APK & AAB (ephemeral keystore)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.use_ephemeral_release_keystore && secrets.ANDROID_KEYSTORE_BASE64 == '' }}
+        if: steps.release_cfg.outputs.mode == 'ephemeral'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/ephemeral-upload-key.jks
         run: |
-          export KEYSTORE_PATH="${{ runner.temp }}/ephemeral-upload-key.jks"
           export STORE_PASSWORD="$(openssl rand -base64 24)"
           export KEY_PASSWORD="$STORE_PASSWORD"
           keytool -genkeypair -noprompt \
@@ -109,7 +125,7 @@ jobs:
           ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
 
       - name: Upload Release APK & AAB
-        if: ${{ (secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '') || (github.event_name == 'workflow_dispatch' && inputs.use_ephemeral_release_keystore) }}
+        if: steps.release_cfg.outputs.mode != 'none'
         uses: actions/upload-artifact@v4
         with:
           name: sqlite-studio-release-artifacts
