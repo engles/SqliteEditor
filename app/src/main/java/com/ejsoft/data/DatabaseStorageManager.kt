@@ -280,6 +280,45 @@ class DatabaseStorageManager(private val context: Context) {
         saveEntries(remaining)
     }
 
+    fun readSqlFileFromUri(uri: Uri): SqlFileContent {
+        val displayName = resolveDisplayName(uri) ?: "skrip.sql"
+        val maxBytes = 5 * 1024 * 1024 // 5 MB safety limit
+        val rawBytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = input.read(chunk)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw IllegalArgumentException("Ukuran file '$displayName' melebihi batas 5 MB.")
+                }
+                buffer.write(chunk, 0, read)
+            }
+            buffer.toByteArray()
+        } ?: throw IllegalStateException("Tidak dapat membaca file '$displayName'.")
+
+        if (rawBytes.isEmpty()) {
+            throw IllegalArgumentException("File '$displayName' kosong.")
+        }
+
+        if (rawBytes.any { it == 0.toByte() }) {
+            throw IllegalArgumentException("File '$displayName' tampak seperti file biner, bukan skrip teks .sql.")
+        }
+
+        val text = String(rawBytes, Charsets.UTF_8).removePrefix("\uFEFF")
+        if (text.isBlank()) {
+            throw IllegalArgumentException("File '$displayName' tidak berisi perintah SQL.")
+        }
+
+        return SqlFileContent(
+            fileName = displayName,
+            content = text,
+            sizeBytes = rawBytes.size.toLong()
+        )
+    }
+
     private fun resolveDisplayName(uri: Uri): String? {
         runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -293,3 +332,9 @@ class DatabaseStorageManager(private val context: Context) {
         return uri.lastPathSegment?.substringAfterLast('/')
     }
 }
+
+data class SqlFileContent(
+    val fileName: String,
+    val content: String,
+    val sizeBytes: Long
+)

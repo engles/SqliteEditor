@@ -53,6 +53,9 @@ data class SqliteStudioUiState(
     val schemaForeignKeys: List<ForeignKeySchema> = emptyList(),
     val schemaCreateSql: String = "",
     val sqlInput: String = "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') ORDER BY name;",
+    val loadedSqlFileName: String? = null,
+    val loadedSqlFileStatementCount: Int = 0,
+    val loadedLargeSqlContent: String? = null,
     val sqlResult: SqlExecutionResult? = null,
     val sqlHistory: List<SqlHistoryItem> = emptyList(),
     val isBusy: Boolean = false,
@@ -262,6 +265,9 @@ class SqliteStudioViewModel(application: Application) : AndroidViewModel(applica
                             schemaForeignKeys = fks,
                             schemaCreateSql = ddl,
                             sqlInput = defaultSql,
+                            loadedSqlFileName = null,
+                            loadedSqlFileStatementCount = 0,
+                            loadedLargeSqlContent = null,
                             sqlResult = null,
                             isBusy = false
                         )
@@ -294,6 +300,9 @@ class SqliteStudioViewModel(application: Application) : AndroidViewModel(applica
                         tables = emptyList(),
                         selectedTable = null,
                         tablePage = null,
+                        loadedSqlFileName = null,
+                        loadedSqlFileStatementCount = 0,
+                        loadedLargeSqlContent = null,
                         sqlResult = null
                     )
                 }
@@ -698,51 +707,155 @@ class SqliteStudioViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun updateSqlInput(sql: String) {
-        _uiState.update { it.copy(sqlInput = sql) }
+        _uiState.update { state ->
+            state.copy(
+                sqlInput = sql,
+                loadedLargeSqlContent = null,
+                loadedSqlFileName = if (sql.isEmpty()) null else state.loadedSqlFileName,
+                loadedSqlFileStatementCount = if (sql.isEmpty()) 0 else state.loadedSqlFileStatementCount
+            )
+        }
     }
 
-    fun executeSql() {
-        val sql = _uiState.value.sqlInput
+    fun clearLoadedSqlFile() {
+        _uiState.update {
+            it.copy(
+                loadedSqlFileName = null,
+                loadedSqlFileStatementCount = 0,
+                loadedLargeSqlContent = null
+            )
+        }
+    }
+
+    fun importAndMaybeExecuteSqlUri(uri: Uri, executeImmediately: Boolean) {
         val entry = _uiState.value.activeEntry ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
-            var ranMutation = false
-            dbMutex.withLock {
-                val db = activeDb ?: return@withLock
-                val result = withContext(Dispatchers.IO) {
-                    SqliteEngine.executeRawSql(db, sql)
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val fileContent = storage.readSqlFileFromUri(uri)
+                    val stmtCount = SqliteEngine.splitSqlStatements(fileContent.content).size
+                    fileContent to stmtCount
                 }
-                val historySummary = when (result) {
-                    is SqlExecutionResult.QueryResult -> "${result.rows.size} baris (${result.elapsedMs} ms)"
-                    is SqlExecutionResult.MutationResult -> "${result.affectedRows} terpengaruh (${result.elapsedMs} ms)"
-                    is SqlExecutionResult.ErrorResult -> "Galat (${result.elapsedMs} ms)"
+            }.onSuccess { (fileContent, stmtCount) ->
+                val maxEditorChars = 100_000
+                val isLarge = fileContent.content.length > maxEditorChars
+                val editorPreview = if (isLarge) {
+                    fileContent.content.take(4_000) +
+                        "\n\n-- ... Pratinjau dipotong (${fileContent.content.length} karakter). Ketuk 'Jalankan SQL' untuk mengeksekusi seluruh file."
+                } else {
+                    fileContent.content
                 }
-                if (result is SqlExecutionResult.MutationResult) {
-                    ranMutation = true
-                    withContext(Dispatchers.IO) {
-                        storage.markModified(entry.id, hasExternalChanges = true)
-                    }
-                }
-                val newHistory = (listOf(
-                    SqlHistoryItem(
-                        sql = sql.trim(),
-                        timestampMillis = System.currentTimeMillis(),
-                        isSuccess = result !is SqlExecutionResult.ErrorResult,
-                        summary = historySummary
-                    )
-                ) + _uiState.value.sqlHistory.filterNot { it.sql == sql.trim() }).take(25)
 
                 _uiState.update {
                     it.copy(
-                        sqlResult = result,
-                        sqlHistory = newHistory,
-                        isBusy = false
+                        activeTab = WorkspaceTab.SQL,
+                        sqlInput = editorPreview,
+                        loadedSqlFileName = fileContent.fileName,
+                        loadedSqlFileStatementCount = stmtCount,
+                        loadedLargeSqlContent = if (isLarge) fileContent.content else null,
+                        isBusy = executeImmediately
+                    )
+                }
+
+                if (executeImmediately) {
+                    executeSqlInternal(
+                        entry = entry,
+                        sqlToRun = fileContent.content,
+                        historyLabel = "-- [File: ${fileContent.fileName}]\n${fileContent.content.take(300)}",
+                        successSnackbar = "File '${fileContent.fileName}' selesai dijalankan"
+                    )
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            snackbarMessage = "File '${fileContent.fileName}' dimuat ($stmtCount perintah)"
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        errorDialogMessage = err.message ?: "Gagal membaca file .sql."
                     )
                 }
             }
-            if (ranMutation) {
-                refreshWorkspaceData()
+        }
+    }
+
+    fun executeSql() {
+        val state = _uiState.value
+        val entry = state.activeEntry ?: return
+        val effectiveSql = state.loadedLargeSqlContent ?: state.sqlInput
+        val historyText = state.loadedSqlFileName?.let { fileName ->
+            if (state.loadedLargeSqlContent != null) {
+                "-- [File: $fileName]\n${effectiveSql.take(300)}"
+            } else {
+                effectiveSql
             }
+        } ?: effectiveSql
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            executeSqlInternal(
+                entry = entry,
+                sqlToRun = effectiveSql,
+                historyLabel = historyText,
+                successSnackbar = null
+            )
+        }
+    }
+
+    private suspend fun executeSqlInternal(
+        entry: DatabaseEntry,
+        sqlToRun: String,
+        historyLabel: String,
+        successSnackbar: String?
+    ) {
+        var ranMutation = false
+        dbMutex.withLock {
+            val db = activeDb ?: run {
+                _uiState.update { it.copy(isBusy = false) }
+                return@withLock
+            }
+            val result = withContext(Dispatchers.IO) {
+                SqliteEngine.executeRawSql(db, sqlToRun)
+            }
+            val historySummary = when (result) {
+                is SqlExecutionResult.QueryResult -> "${result.rows.size} baris (${result.elapsedMs} ms)"
+                is SqlExecutionResult.MutationResult -> "${result.affectedRows} terpengaruh (${result.elapsedMs} ms)"
+                is SqlExecutionResult.ErrorResult -> "Galat (${result.elapsedMs} ms)"
+            }
+            if (result !is SqlExecutionResult.ErrorResult && SqliteEngine.hasNonQueryStatement(sqlToRun)) {
+                ranMutation = true
+                withContext(Dispatchers.IO) {
+                    storage.markModified(entry.id, hasExternalChanges = true)
+                }
+            }
+            val cleanHistorySql = historyLabel.trim()
+            val newHistory = (listOf(
+                SqlHistoryItem(
+                    sql = cleanHistorySql,
+                    timestampMillis = System.currentTimeMillis(),
+                    isSuccess = result !is SqlExecutionResult.ErrorResult,
+                    summary = historySummary
+                )
+            ) + _uiState.value.sqlHistory.filterNot { it.sql == cleanHistorySql }).take(25)
+
+            _uiState.update {
+                it.copy(
+                    sqlResult = result,
+                    sqlHistory = newHistory,
+                    isBusy = false,
+                    snackbarMessage = if (result !is SqlExecutionResult.ErrorResult && successSnackbar != null) {
+                        successSnackbar
+                    } else {
+                        it.snackbarMessage
+                    }
+                )
+            }
+        }
+        if (ranMutation) {
+            refreshWorkspaceData()
         }
     }
 

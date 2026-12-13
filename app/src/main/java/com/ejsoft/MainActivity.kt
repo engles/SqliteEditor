@@ -64,6 +64,16 @@ fun SqliteStudioApp(
         uri?.let { viewModel.exportActiveDatabaseToUri(it) }
     }
 
+    var runSqlAfterOpen by remember { mutableStateOf(false) }
+
+    val openSqlFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val executeImmediately = runSqlAfterOpen
+        runSqlAfterOpen = false
+        uri?.let { viewModel.importAndMaybeExecuteSqlUri(it, executeImmediately) }
+    }
+
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -143,6 +153,15 @@ fun SqliteStudioApp(
                     onTruncateTable = { table -> viewModel.truncateTable(table) },
                     onSqlInputChange = { sql -> viewModel.updateSqlInput(sql) },
                     onExecuteSql = { viewModel.executeSql() },
+                    onOpenSqlFile = {
+                        runSqlAfterOpen = false
+                        openSqlFileLauncher.launch(arrayOf("*/*"))
+                    },
+                    onOpenAndRunSqlFile = {
+                        runSqlAfterOpen = true
+                        openSqlFileLauncher.launch(arrayOf("*/*"))
+                    },
+                    onClearLoadedSqlFile = { viewModel.clearLoadedSqlFile() },
                     onSyncExternalFile = { viewModel.syncToOriginalExternalFile() },
                     onExportDatabase = {
                         val fileName = uiState.activeEntry?.displayName ?: "database.db"

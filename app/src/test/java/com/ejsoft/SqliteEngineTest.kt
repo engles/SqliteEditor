@@ -141,6 +141,22 @@ class SqliteEngineTest {
             val produkPage = SqliteEngine.queryTablePage(db, "produk", false, "", null, true, 0, 10)
             val hargaIdx = produkCols.indexOfFirst { it.name == "harga" }
             assertTrue(produkPage.rows[0].cells[hargaIdx] is CellValue.RealValue)
+
+            // Test executing .sql script containing UTF-8 BOM, PRAGMA foreign_keys=OFF, BEGIN TRANSACTION, and COMMIT
+            val dumpSql = "\uFEFF" + """
+                PRAGMA foreign_keys=OFF;
+                BEGIN TRANSACTION;
+                CREATE TABLE laporan (id INTEGER PRIMARY KEY, judul TEXT NOT NULL);
+                INSERT INTO laporan (id, judul) VALUES (1, 'Penjualan Q1');
+                INSERT INTO laporan (id, judul) VALUES (2, 'Stok Gudang');
+                COMMIT;
+            """.trimIndent()
+            assertTrue(SqliteEngine.hasNonQueryStatement(dumpSql))
+            val dumpResult = SqliteEngine.executeRawSql(db, dumpSql)
+            assertTrue(dumpResult is SqlExecutionResult.MutationResult)
+            val verifyDump = SqliteEngine.executeRawSql(db, "SELECT judul FROM laporan ORDER BY id;")
+            assertTrue(verifyDump is SqlExecutionResult.QueryResult)
+            assertEquals(2, (verifyDump as SqlExecutionResult.QueryResult).rows.size)
         } finally {
             db.close()
             storage.deleteEntry(entry)

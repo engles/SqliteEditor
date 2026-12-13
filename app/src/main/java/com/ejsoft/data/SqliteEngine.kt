@@ -673,6 +673,11 @@ object SqliteEngine {
         db.execSQL("DELETE FROM ${quoteIdentifier(tableName)}")
     }
 
+    fun hasNonQueryStatement(rawSql: String): Boolean {
+        val statements = splitSqlStatements(rawSql)
+        return statements.any { !isQueryStatement(it) }
+    }
+
     fun executeRawSql(db: SQLiteDatabase, rawSql: String): SqlExecutionResult {
         val start = System.nanoTime()
         val statements = splitSqlStatements(rawSql)
@@ -680,9 +685,28 @@ object SqliteEngine {
             return SqlExecutionResult.ErrorResult("Masukkan perintah SQL terlebih dahulu.", 0L)
         }
 
+        val executableStatements = statements.filterNot { isTransactionControlStatement(it) }
+        if (executableStatements.isEmpty()) {
+            val elapsed = (System.nanoTime() - start) / 1_000_000L
+            return SqlExecutionResult.MutationResult(
+                affectedRows = 0L,
+                elapsedMs = elapsed,
+                message = "Blok transaksi selesai (0 baris terpengaruh)."
+            )
+        }
+
+        val disablesForeignKeys = executableStatements.any { isForeignKeysOffPragma(it) }
+        val fkWasEnabled = if (disablesForeignKeys) {
+            db.rawQuery("PRAGMA foreign_keys", null).use { c ->
+                c.moveToFirst() && c.getInt(0) != 0
+            }
+        } else {
+            false
+        }
+
         return try {
-            if (statements.size == 1 && isQueryStatement(statements.first())) {
-                val sql = statements.first()
+            if (executableStatements.size == 1 && isQueryStatement(executableStatements.first())) {
+                val sql = executableStatements.first()
                 val maxRows = 500
                 db.rawQuery(sql, null).use { cursor ->
                     val colNames = cursor.columnNames.toList()
@@ -708,52 +732,66 @@ object SqliteEngine {
                     )
                 }
             } else {
+                if (disablesForeignKeys && fkWasEnabled) {
+                    db.execSQL("PRAGMA foreign_keys = OFF")
+                }
                 var totalAffected = 0L
+                var executedCount = 0
                 var lastQueryResult: SqlExecutionResult.QueryResult? = null
-                db.beginTransaction()
                 try {
-                    for ((idx, stmt) in statements.withIndex()) {
-                        if (idx == statements.lastIndex && isQueryStatement(stmt)) {
-                            val maxRows = 500
-                            db.rawQuery(stmt, null).use { cursor ->
-                                val colNames = cursor.columnNames.toList()
-                                val rows = mutableListOf<List<CellValue>>()
-                                var truncated = false
-                                while (cursor.moveToNext()) {
-                                    if (rows.size >= maxRows) {
-                                        truncated = true
-                                        break
+                    db.beginTransaction()
+                    try {
+                        for ((idx, stmt) in executableStatements.withIndex()) {
+                            if (isForeignKeysPragma(stmt)) {
+                                continue
+                            }
+                            if (idx == executableStatements.lastIndex && isQueryStatement(stmt)) {
+                                val maxRows = 500
+                                db.rawQuery(stmt, null).use { cursor ->
+                                    val colNames = cursor.columnNames.toList()
+                                    val rows = mutableListOf<List<CellValue>>()
+                                    var truncated = false
+                                    while (cursor.moveToNext()) {
+                                        if (rows.size >= maxRows) {
+                                            truncated = true
+                                            break
+                                        }
+                                        val row = ArrayList<CellValue>(colNames.size)
+                                        for (i in colNames.indices) {
+                                            row.add(readCellValue(cursor, i))
+                                        }
+                                        rows.add(row)
                                     }
-                                    val row = ArrayList<CellValue>(colNames.size)
-                                    for (i in colNames.indices) {
-                                        row.add(readCellValue(cursor, i))
-                                    }
-                                    rows.add(row)
+                                    val elapsed = (System.nanoTime() - start) / 1_000_000L
+                                    lastQueryResult = SqlExecutionResult.QueryResult(
+                                        columns = colNames,
+                                        rows = rows,
+                                        elapsedMs = elapsed,
+                                        truncated = truncated
+                                    )
                                 }
-                                val elapsed = (System.nanoTime() - start) / 1_000_000L
-                                lastQueryResult = SqlExecutionResult.QueryResult(
-                                    columns = colNames,
-                                    rows = rows,
-                                    elapsedMs = elapsed,
-                                    truncated = truncated
-                                )
+                            } else {
+                                db.execSQL(stmt)
+                                db.rawQuery("SELECT changes()", null).use { c ->
+                                    if (c.moveToFirst()) totalAffected += c.getLong(0)
+                                }
                             }
-                        } else {
-                            db.execSQL(stmt)
-                            db.rawQuery("SELECT changes()", null).use { c ->
-                                if (c.moveToFirst()) totalAffected += c.getLong(0)
-                            }
+                            executedCount++
                         }
+                        db.setTransactionSuccessful()
+                    } finally {
+                        db.endTransaction()
                     }
-                    db.setTransactionSuccessful()
                 } finally {
-                    db.endTransaction()
+                    if (disablesForeignKeys && fkWasEnabled) {
+                        runCatching { db.execSQL("PRAGMA foreign_keys = ON") }
+                    }
                 }
                 val elapsed = (System.nanoTime() - start) / 1_000_000L
                 lastQueryResult ?: SqlExecutionResult.MutationResult(
                     affectedRows = totalAffected,
                     elapsedMs = elapsed,
-                    message = "${statements.size} perintah berhasil dijalankan ($totalAffected baris terpengaruh)."
+                    message = "${executedCount.coerceAtLeast(executableStatements.size)} perintah berhasil dijalankan ($totalAffected baris terpengaruh)."
                 )
             }
         } catch (e: Exception) {
@@ -804,11 +842,46 @@ object SqliteEngine {
         return firstWord in setOf("SELECT", "PRAGMA", "WITH", "EXPLAIN", "VALUES")
     }
 
+    private fun isTransactionControlStatement(sql: String): Boolean {
+        val normalized = stripLeadingComments(sql)
+            .trim()
+            .replace(Regex("\\s+"), " ")
+            .uppercase()
+        return normalized == "BEGIN" ||
+            normalized == "BEGIN TRANSACTION" ||
+            normalized == "BEGIN DEFERRED" ||
+            normalized == "BEGIN DEFERRED TRANSACTION" ||
+            normalized == "BEGIN IMMEDIATE" ||
+            normalized == "BEGIN IMMEDIATE TRANSACTION" ||
+            normalized == "BEGIN EXCLUSIVE" ||
+            normalized == "BEGIN EXCLUSIVE TRANSACTION" ||
+            normalized == "COMMIT" ||
+            normalized == "COMMIT TRANSACTION" ||
+            normalized == "END" ||
+            normalized == "END TRANSACTION"
+    }
+
+    private fun isForeignKeysPragma(sql: String): Boolean {
+        val normalized = stripLeadingComments(sql)
+            .trim()
+            .replace(Regex("\\s+"), "")
+            .uppercase()
+        return normalized.startsWith("PRAGMAFOREIGN_KEYS=")
+    }
+
+    private fun isForeignKeysOffPragma(sql: String): Boolean {
+        val normalized = stripLeadingComments(sql)
+            .trim()
+            .replace(Regex("\\s+"), "")
+            .uppercase()
+        return normalized == "PRAGMAFOREIGN_KEYS=OFF" || normalized == "PRAGMAFOREIGN_KEYS=0"
+    }
+
     private fun stripLeadingComments(sql: String): String {
         var i = 0
         while (i < sql.length) {
             when {
-                sql[i].isWhitespace() -> i++
+                sql[i] == '\uFEFF' || sql[i].isWhitespace() -> i++
                 sql.startsWith("--", i) -> {
                     val nl = sql.indexOf('\n', i)
                     i = if (nl == -1) sql.length else nl + 1

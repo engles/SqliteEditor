@@ -1,5 +1,6 @@
 package com.ejsoft.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,19 +21,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -42,10 +48,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ejsoft.R
 import com.ejsoft.data.CellValue
 import com.ejsoft.data.SqlExecutionResult
 import com.ejsoft.data.SqlHistoryItem
@@ -56,11 +64,17 @@ import com.ejsoft.ui.theme.JetBrainsMonoFontFamily
 @Composable
 fun SqlConsoleTab(
     sqlInput: String,
+    loadedSqlFileName: String?,
+    loadedSqlFileStatementCount: Int,
+    isLargeSqlFile: Boolean,
     tables: List<TableSummary>,
     result: SqlExecutionResult?,
     history: List<SqlHistoryItem>,
     onSqlInputChange: (String) -> Unit,
-    onExecuteSql: () -> Unit
+    onExecuteSql: () -> Unit,
+    onOpenSqlFile: () -> Unit,
+    onOpenAndRunSqlFile: () -> Unit,
+    onClearLoadedSqlFile: () -> Unit
 ) {
     val snippets = listOf(
         "SELECT *" to "SELECT * FROM ",
@@ -77,6 +91,102 @@ fun SqlConsoleTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onOpenSqlFile,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("open_sql_file_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Buka .sql")
+                }
+
+                FilledTonalButton(
+                    onClick = onOpenAndRunSqlFile,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("open_and_run_sql_file_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Buka & Jalankan")
+                }
+            }
+        }
+
+        item {
+            AnimatedVisibility(visible = loadedSqlFileName != null) {
+                loadedSqlFileName?.let { fileName ->
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("loaded_sql_file_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Description,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = fileName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isLargeSqlFile) {
+                                        "$loadedSqlFileStatementCount perintah SQL • Mode file besar siap dijalankan"
+                                    } else {
+                                        "$loadedSqlFileStatementCount perintah SQL dimuat ke editor"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            IconButton(
+                                onClick = onClearLoadedSqlFile,
+                                modifier = Modifier.testTag("clear_loaded_sql_file_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(id = R.string.cd_clear_sql_file),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(snippets) { (label, code) ->
@@ -120,7 +230,7 @@ fun SqlConsoleTab(
             OutlinedTextField(
                 value = sqlInput,
                 onValueChange = onSqlInputChange,
-                label = { Text("Perintah SQL (dukung multi-statement)") },
+                label = { Text("Perintah SQL (dukung multi-statement & file .sql)") },
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                 minLines = 5,
                 maxLines = 9,
@@ -137,7 +247,7 @@ fun SqlConsoleTab(
             ) {
                 Button(
                     onClick = onExecuteSql,
-                    enabled = sqlInput.isNotBlank(),
+                    enabled = sqlInput.isNotBlank() || isLargeSqlFile,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
@@ -145,12 +255,12 @@ fun SqlConsoleTab(
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Jalankan SQL")
+                    Text(if (isLargeSqlFile) "Jalankan File SQL" else "Jalankan SQL")
                 }
 
                 OutlinedButton(
                     onClick = { onSqlInputChange("") },
-                    enabled = sqlInput.isNotEmpty(),
+                    enabled = sqlInput.isNotEmpty() || loadedSqlFileName != null,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("clear_sql_button")

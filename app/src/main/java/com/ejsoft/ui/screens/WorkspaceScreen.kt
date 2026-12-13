@@ -87,6 +87,9 @@ fun WorkspaceScreen(
     onTruncateTable: (TableSummary) -> Unit,
     onSqlInputChange: (String) -> Unit,
     onExecuteSql: () -> Unit,
+    onOpenSqlFile: () -> Unit,
+    onOpenAndRunSqlFile: () -> Unit,
+    onClearLoadedSqlFile: () -> Unit,
     onSyncExternalFile: () -> Unit,
     onExportDatabase: () -> Unit,
     onExportTableCsv: (TableSummary) -> Unit
@@ -324,11 +327,17 @@ fun WorkspaceScreen(
                         WorkspaceTab.SQL -> {
                             SqlConsoleTab(
                                 sqlInput = uiState.sqlInput,
+                                loadedSqlFileName = uiState.loadedSqlFileName,
+                                loadedSqlFileStatementCount = uiState.loadedSqlFileStatementCount,
+                                isLargeSqlFile = uiState.loadedLargeSqlContent != null,
                                 tables = uiState.tables,
                                 result = uiState.sqlResult,
                                 history = uiState.sqlHistory,
                                 onSqlInputChange = onSqlInputChange,
-                                onExecuteSql = onExecuteSql
+                                onExecuteSql = onExecuteSql,
+                                onOpenSqlFile = onOpenSqlFile,
+                                onOpenAndRunSqlFile = onOpenAndRunSqlFile,
+                                onClearLoadedSqlFile = onClearLoadedSqlFile
                             )
                         }
                     }

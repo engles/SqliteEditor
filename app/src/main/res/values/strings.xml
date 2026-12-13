@@ -11,4 +11,5 @@
     <string name="cd_add_row">Tambah baris baru</string>
     <string name="cd_clear_search">Hapus pencarian</string>
     <string name="cd_run_sql">Jalankan kueri SQL</string>
+    <string name="cd_clear_sql_file">Hapus info file SQL</string>
 </resources>
