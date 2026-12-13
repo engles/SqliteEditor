@@ -13,7 +13,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.sqlitestudio.k8m4px"
+    applicationId = "com.ejsoft.sqlitestudio"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
