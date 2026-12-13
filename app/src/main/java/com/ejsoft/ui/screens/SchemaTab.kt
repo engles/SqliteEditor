@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.ejsoft.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,10 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.data.ColumnSchema
-import com.example.data.ForeignKeySchema
-import com.example.data.IndexSchema
-import com.example.data.TableSummary
+import com.ejsoft.data.ColumnSchema
+import com.ejsoft.data.ForeignKeySchema
+import com.ejsoft.data.IndexSchema
+import com.ejsoft.data.TableSummary
 
 @Composable
 fun SchemaTab(

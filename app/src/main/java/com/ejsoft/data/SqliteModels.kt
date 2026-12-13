@@ -1,4 +1,4 @@
-package com.example.data
+package com.ejsoft.data
 
 data class DatabaseEntry(
     val id: String,

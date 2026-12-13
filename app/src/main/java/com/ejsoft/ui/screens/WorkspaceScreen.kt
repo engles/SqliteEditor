@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.ejsoft.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -55,13 +55,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
-import com.example.data.CellDraftInput
-import com.example.data.NewColumnDraft
-import com.example.data.RowRecord
-import com.example.data.TableSummary
-import com.example.ui.SqliteStudioUiState
-import com.example.ui.WorkspaceTab
+import com.ejsoft.R
+import com.ejsoft.data.CellDraftInput
+import com.ejsoft.data.NewColumnDraft
+import com.ejsoft.data.RowRecord
+import com.ejsoft.data.TableSummary
+import com.ejsoft.ui.SqliteStudioUiState
+import com.ejsoft.ui.WorkspaceTab
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

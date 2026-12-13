@@ -1,4 +1,4 @@
-package com.example.data
+package com.ejsoft.data
 
 import android.content.Context
 import android.content.Intent

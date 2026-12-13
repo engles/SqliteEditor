@@ -1,14 +1,14 @@
-package com.example
+package com.ejsoft
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.CellDraftInput
-import com.example.data.CellInputMode
-import com.example.data.CellValue
-import com.example.data.DatabaseStorageManager
-import com.example.data.NewColumnDraft
-import com.example.data.SqlExecutionResult
-import com.example.data.SqliteEngine
+import com.ejsoft.data.CellDraftInput
+import com.ejsoft.data.CellInputMode
+import com.ejsoft.data.CellValue
+import com.ejsoft.data.DatabaseStorageManager
+import com.ejsoft.data.NewColumnDraft
+import com.ejsoft.data.SqlExecutionResult
+import com.ejsoft.data.SqliteEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.ejsoft.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,12 +46,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.CellValue
-import com.example.data.SqlExecutionResult
-import com.example.data.SqlHistoryItem
-import com.example.data.SqliteEngine
-import com.example.data.TableSummary
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.ejsoft.data.CellValue
+import com.ejsoft.data.SqlExecutionResult
+import com.ejsoft.data.SqlHistoryItem
+import com.ejsoft.data.SqliteEngine
+import com.ejsoft.data.TableSummary
+import com.ejsoft.ui.theme.JetBrainsMonoFontFamily
 
 @Composable
 fun SqlConsoleTab(

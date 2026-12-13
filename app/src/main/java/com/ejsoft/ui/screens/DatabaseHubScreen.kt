@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.ejsoft.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -71,8 +71,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
-import com.example.data.DatabaseEntry
+import com.ejsoft.R
+import com.ejsoft.data.DatabaseEntry
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

@@ -1,4 +1,4 @@
-package com.example
+package com.ejsoft
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -27,10 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.ui.SqliteStudioViewModel
-import com.example.ui.screens.DatabaseHubScreen
-import com.example.ui.screens.WorkspaceScreen
-import com.example.ui.theme.SqliteStudioTheme
+import com.ejsoft.ui.SqliteStudioViewModel
+import com.ejsoft.ui.screens.DatabaseHubScreen
+import com.ejsoft.ui.screens.WorkspaceScreen
+import com.ejsoft.ui.theme.SqliteStudioTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

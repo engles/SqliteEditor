@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package com.ejsoft.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,14 +70,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.R
-import com.example.data.CellDraftInput
-import com.example.data.CellInputMode
-import com.example.data.CellValue
-import com.example.data.ColumnSchema
-import com.example.data.RowRecord
-import com.example.data.TablePageData
-import com.example.data.TableSummary
+import com.ejsoft.R
+import com.ejsoft.data.CellDraftInput
+import com.ejsoft.data.CellInputMode
+import com.ejsoft.data.CellValue
+import com.ejsoft.data.ColumnSchema
+import com.ejsoft.data.RowRecord
+import com.ejsoft.data.TablePageData
+import com.ejsoft.data.TableSummary
 import kotlin.math.ceil
 
 @OptIn(ExperimentalMaterial3Api::class)
